@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:?.env 에 DB_NAME 이 필요합니다}
+      POSTGRES_USER: ${DB_USERNAME:?.env 에 DB_USERNAME 이 필요합니다}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?.env 에 DB_PASSWORD 가 필요합니다}
+    ports:
+      - "${DB_PORT:?.env 에 DB_PORT 가 필요합니다}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
