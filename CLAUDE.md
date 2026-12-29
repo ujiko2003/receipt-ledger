@@ -1,14 +1,12 @@
-<!-- PM 초안 (2026-12-29). Hy가 receipt-ledger 레포 루트 CLAUDE.md 로 복사. [제안] 은 Hy 확인 전. -->
-
 # receipt-ledger
 
 영수증 사진을 올리면 AI가 금액·날짜·가게·분류를 뽑아 저장하고, 월별 지출 통계를 보여주는 개인용 가계부.
 코드는 coder 에이전트가 쓰고 Hy가 리뷰·병합한다 (`~/.claude/agents/coder.md`). 공개 레포다.
 
-## 구조 [제안]
+## 구조
 - 한 레포에 두 프로젝트: `backend/` (Java, Spring Boot, JSON API만), `frontend/` (React + TypeScript, Vite)
-- DB: PostgreSQL, 로컬은 docker compose [제안]
-- 버전: Java 21, Spring Boot 최신 안정판 [제안]
+- DB: PostgreSQL, 로컬은 docker compose
+- 버전: Java 21, Spring Boot 4.2.1
 
 ## AI 추출
 - Claude API, 기본 모델 `claude-haiku-5-5`. 모델 이름은 설정값으로 두고 코드에 박지 않는다.

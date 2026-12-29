@@ -1,0 +1,24 @@
+# 비밀값·로컬 설정
+.env
+.env.*
+!.env.example
+
+# 영수증 이미지 (원본은 레포 밖 RECEIPT_IMAGE_DIR 에 둔다. 실수로 레포 안에 둔 경우 대비)
+receipt-images/
+*.receipt.jpg
+*.receipt.png
+
+# 정확도 측정 결과 (실제 추출 결과·정답 데이터)
+accuracy-results/
+
+# 빌드 산출물
+backend/build/
+backend/.gradle/
+frontend/dist/
+frontend/node_modules/
+node_modules/
+
+# OS·편집기
+.DS_Store
+.idea/
+.vscode/
