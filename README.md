@@ -16,7 +16,7 @@
 cp .env.example .env
 ```
 
-`.env` 를 열어 값을 채운다. 예: `DB_HOST=localhost`, `DB_PORT=5432`, `DB_NAME=receipt_ledger`, 사용자 이름·비밀번호는 원하는 값.
+`.env` 를 열어 값을 채운다. 예: `DB_HOST=localhost`, `DB_PORT=5433`, `DB_NAME=receipt_ledger`, 사용자 이름·비밀번호는 원하는 값.
 docker compose 와 backend 가 같은 `.env` 를 읽는다. `.env` 는 커밋하지 않는다.
 
 ### 1. DB
@@ -33,7 +33,7 @@ cd backend
 ```
 
 시작 로그에 `DB 연결 확인: PostgreSQL ...` 이 보이면 DB 에 연결된 것이다. DB 에 연결할 수 없으면 앱이 시작되지 않는다.
-확인: `curl localhost:8080/api/health` → `{"status":"ok"}`
+확인: `curl localhost:8082/api/health` → `{"status":"ok"}`
 
 ### 3. frontend
 
@@ -43,7 +43,7 @@ npm install
 npm run dev
 ```
 
-http://localhost:5173 을 열면 `backend: ok` 가 보인다. 개발 서버가 `/api` 요청을 `localhost:8080` 으로 넘긴다.
+http://localhost:5173 을 열면 `backend: ok` 가 보인다. 개발 서버가 `/api` 요청을 `localhost:8082` 으로 넘긴다.
 
 ## API
 
@@ -70,7 +70,7 @@ http://localhost:5173 을 열면 `backend: ok` 가 보인다. 개발 서버가 `
 3. 레포 밖에 있는 영수증 사진으로 호출한다.
 
    ```sh
-   curl -s -F image=@<레포 밖 경로>/receipt.jpg localhost:8080/api/receipts/extract
+   curl -s -F image=@<레포 밖 경로>/receipt.jpg localhost:8082/api/receipts/extract
    ```
 
    아이폰 HEIC 사진이면 먼저 바꾼다: `sips -s format jpeg receipt.heic --out receipt.jpg`
