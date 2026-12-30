@@ -17,6 +17,8 @@ cp .env.example .env
 ```
 
 `.env` 를 열어 값을 채운다. 예: `DB_HOST=localhost`, `DB_PORT=5433`, `DB_NAME=receipt_ledger`, 사용자 이름·비밀번호는 원하는 값.
+`RECEIPT_IMAGE_DIR` 에는 영수증 사진 원본을 둘 레포 밖 폴더의 절대 경로를 넣는다 (예: `/Users/<이름>/Desktop/receipt-data/images`, `~` 는 쓸 수 없다).
+폴더가 없으면 만든다. 값이 없거나 쓸 수 없는 폴더면 backend 가 시작되지 않는다.
 docker compose 와 backend 가 같은 `.env` 를 읽는다. `.env` 는 커밋하지 않는다.
 
 ### 1. DB
@@ -33,6 +35,7 @@ cd backend
 ```
 
 시작 로그에 `DB 연결 확인: PostgreSQL ...` 이 보이면 DB 에 연결된 것이다. DB 에 연결할 수 없으면 앱이 시작되지 않는다.
+테이블은 시작할 때 Flyway 가 `backend/src/main/resources/db/migration` 의 마이그레이션으로 만든다.
 확인: `curl localhost:8082/api/health` → `{"status":"ok"}`
 
 ### 3. frontend
@@ -49,17 +52,52 @@ http://localhost:5173 을 열면 `backend: ok` 가 보인다. 개발 서버가 `
 
 ### `POST /api/receipts/extract`
 
-영수증 사진 한 장(multipart 필드 `image`, JPEG·PNG·WebP, 7.5MB 이하)을 받아 Claude로 추출하고, 검증을 통과한 결과를 돌려준다. 저장은 하지 않는다.
+영수증 사진 한 장(multipart 필드 `image`, JPEG·PNG·WebP, 7.5MB 이하)을 받아 Claude로 추출하고, 검증을 통과한 결과를 돌려준다.
+영수증은 만들지 않는다. 성공하면 사진 원본(`RECEIPT_IMAGE_DIR`)과 AI 값·모델·토큰 수(추출 기록)를 서버가 보관하고 `extractionId` 를 돌려준다.
 
 | 상태 | 본문 | 경우 |
 |---|---|---|
-| 200 | `{merchant, purchasedDate, totalAmount, category, items, warnings}` | 추출 성공. 읽을 수 없는 필드는 `null` |
+| 200 | `{extractionId, merchant, purchasedDate, totalAmount, category, items, warnings}` | 추출 성공. 읽을 수 없는 필드는 `null` |
 | 400 | `{"error":"IMAGE_REQUIRED"}` | `image` 가 없거나 빈 파일 |
 | 413 | `{"error":"FILE_TOO_LARGE"}` | 7.5MB 초과 (Claude 이미지 한도가 base64 인코딩 후 10MB 라서) |
 | 415 | `{"error":"UNSUPPORTED_MEDIA_TYPE"}` | JPEG·PNG·WebP 가 아님 (파일 내용으로 판별. 아이폰 HEIC 는 JPEG 로 바꿔서 보낸다) |
 | 422 | `{"error":"NOT_A_RECEIPT"}` | 영수증이 아닌 사진 |
 | 422 | `{"error":"EXTRACTION_FAILED","reason":"..."}` | 응답이 JSON 이 아니거나 검증 실패가 두 번 연속 |
 | 502 | `{"error":"CLAUDE_API_ERROR"}` | Claude API 오류·시간 초과 (SDK 재시도 2회 후), API 키 없음 |
+
+### `POST /api/receipts`
+
+사람이 확인·수정한 값(확정값)으로 영수증을 만든다. AI 값은 요청에서 읽지 않고, `extractionId` 의 추출 기록(서버 보관값)을 쓴다.
+
+```json
+{
+  "extractionId": "추출 응답의 extractionId",
+  "merchant": "가게 (비어도 됨)",
+  "purchasedDate": "2026-12-20",
+  "totalAmount": 9000,
+  "category": "CAFE_SNACK",
+  "items": [{"name": "아메리카노", "amount": 4500}]
+}
+```
+
+날짜·총액·분류는 필수이고 규칙은 추출 검증과 같다 (YYYY-MM-DD·미래 날짜 금지(Asia/Seoul), 총액은 0보다 큰 정수, 분류 8개).
+`items` 는 없어도 되고, 품목 `name` 은 필수, `amount` 는 정수 또는 `null` (할인 줄이 있어 음수도 받는다).
+
+| 상태 | 본문 | 경우 |
+|---|---|---|
+| 201 | `{"id": 1}` (`Location: /api/receipts/1`) | 저장 성공 |
+| 400 | `{"error":"VALIDATION_FAILED","fieldErrors":{"totalAmount":"0 이하", ...}}` | 필드별 이유. 본문이 JSON 객체가 아니면 `fieldErrors.body` |
+| 404 | `{"error":"EXTRACTION_NOT_FOUND"}` | 없는 `extractionId` |
+| 409 | `{"error":"ALREADY_SAVED"}` | 같은 추출로 이미 저장함 |
+
+### `GET /api/receipts/{id}`
+
+`{id, confirmed:{merchant, purchasedDate, totalAmount, category, items}, ai:{merchant, purchasedDate, totalAmount, category, model, inputTokens, outputTokens}, createdAt}`.
+`inputTokens`·`outputTokens` 는 재시도를 포함한 그 추출의 모든 호출 합계. 없으면 404 `RECEIPT_NOT_FOUND`.
+
+### `GET /api/receipts/{id}/image`
+
+사진 원본 (저장한 형식의 Content-Type). 영수증이 없으면 404 `RECEIPT_NOT_FOUND`, DB 에는 있는데 파일이 없으면 404 `IMAGE_NOT_FOUND`.
 
 ### 실제 Claude 로 수동 확인 (Hy)
 
