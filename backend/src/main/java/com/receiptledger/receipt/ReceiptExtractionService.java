@@ -29,8 +29,10 @@ public class ReceiptExtractionService {
 		this.parser = parser;
 	}
 
-	public ExtractedReceipt extract(ImageInput image) {
+	public ExtractionOutcome extract(ImageInput image) {
 		String lastReason = null;
+		long inputTokens = 0;
+		long outputTokens = 0;
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			long startNanos = System.nanoTime();
 			LlmResult result;
@@ -43,6 +45,8 @@ public class ReceiptExtractionService {
 				throw e;
 			}
 			long elapsedMs = elapsedMs(startNanos);
+			inputTokens += result.inputTokens();
+			outputTokens += result.outputTokens();
 
 			ParseResult parsed = "end_turn".equals(result.stopReason())
 					? parser.parse(result.text())
@@ -54,7 +58,7 @@ public class ReceiptExtractionService {
 
 			switch (parsed) {
 				case Valid valid -> {
-					return valid.receipt();
+					return new ExtractionOutcome(valid.receipt(), result.model(), inputTokens, outputTokens);
 				}
 				case NotAReceipt notAReceipt -> throw new NotAReceiptException();
 				case Invalid invalid -> lastReason = invalid.reason();

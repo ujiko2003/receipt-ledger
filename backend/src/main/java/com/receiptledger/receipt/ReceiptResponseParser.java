@@ -2,19 +2,16 @@ package com.receiptledger.receipt;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import com.receiptledger.receipt.ReceiptFieldRules.RuleViolation;
 
 /**
  * 모델 원문 응답을 믿지 않고 형식·값을 검증한다. 통과한 것만 {@link Valid} 로 돌려준다.
@@ -24,10 +21,6 @@ import tools.jackson.databind.ObjectMapper;
 public class ReceiptResponseParser {
 
 	static final String ITEMS_SUM_MISMATCH = "품목 합계가 총액과 다름";
-
-	private static final Pattern ISO_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-	private static final DateTimeFormatter STRICT_DATE = DateTimeFormatter.ofPattern("uuuu-MM-dd")
-			.withResolverStyle(ResolverStyle.STRICT);
 
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
@@ -98,20 +91,12 @@ public class ReceiptResponseParser {
 		if (node.isNull()) {
 			return null;
 		}
-		if (!node.isString() || !ISO_DATE.matcher(node.stringValue()).matches()) {
-			throw new ValidationFailure("purchasedDate: YYYY-MM-DD 형식이 아님");
-		}
-		LocalDate date;
 		try {
-			date = LocalDate.parse(node.stringValue(), STRICT_DATE);
+			return ReceiptFieldRules.date(node, clock);
 		}
-		catch (DateTimeParseException e) {
-			throw new ValidationFailure("purchasedDate: 존재하지 않는 날짜");
+		catch (RuleViolation e) {
+			throw new ValidationFailure("purchasedDate: " + e.rule());
 		}
-		if (date.isAfter(LocalDate.now(clock))) {
-			throw new ValidationFailure("purchasedDate: 미래 날짜");
-		}
-		return date;
 	}
 
 	private Long totalAmount(JsonNode root) {
@@ -119,14 +104,12 @@ public class ReceiptResponseParser {
 		if (node.isNull()) {
 			return null;
 		}
-		if (!isWholeNumber(node)) {
-			throw new ValidationFailure("totalAmount: 정수가 아님");
+		try {
+			return ReceiptFieldRules.totalAmount(node);
 		}
-		long value = node.longValue();
-		if (value <= 0) {
-			throw new ValidationFailure("totalAmount: 0 이하");
+		catch (RuleViolation e) {
+			throw new ValidationFailure("totalAmount: " + e.rule());
 		}
-		return value;
 	}
 
 	private ReceiptCategory category(JsonNode root) {
@@ -134,10 +117,12 @@ public class ReceiptResponseParser {
 		if (!node.isString()) {
 			throw new ValidationFailure("category: 값이 없거나 문자열이 아님");
 		}
-		return Arrays.stream(ReceiptCategory.values())
-				.filter(c -> c.name().equals(node.stringValue()))
-				.findFirst()
-				.orElseThrow(() -> new ValidationFailure("category: 허용된 분류 8개 밖의 값"));
+		try {
+			return ReceiptFieldRules.category(node.stringValue());
+		}
+		catch (RuleViolation e) {
+			throw new ValidationFailure("category: " + e.rule());
+		}
 	}
 
 	private List<ReceiptItem> items(JsonNode root) {
@@ -157,10 +142,12 @@ public class ReceiptResponseParser {
 			JsonNode amount = item.get("amount");
 			Long amountValue = null;
 			if (amount != null && !amount.isNull()) {
-				if (!isWholeNumber(amount)) {
+				try {
+					amountValue = ReceiptFieldRules.wholeNumber(amount);
+				}
+				catch (RuleViolation e) {
 					throw new ValidationFailure("items: 품목 금액이 정수가 아님");
 				}
-				amountValue = amount.longValue();
 			}
 			items.add(new ReceiptItem(name.stringValue(), amountValue));
 		}
@@ -184,11 +171,6 @@ public class ReceiptResponseParser {
 			throw new ValidationFailure(field + ": 필드 없음");
 		}
 		return node;
-	}
-
-	/** 12500 은 통과, 12500.5·"12500"·true 는 실패. long 범위를 넘는 수도 실패. */
-	private static boolean isWholeNumber(JsonNode node) {
-		return node.isIntegralNumber() && node.canConvertToLong();
 	}
 
 	private static final class ValidationFailure extends RuntimeException {

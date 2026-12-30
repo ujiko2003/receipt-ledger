@@ -1,6 +1,7 @@
 package com.receiptledger.receipt;
 
 import java.time.Clock;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,12 +17,18 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * POST /api/receipts/extract. Claude 호출은 가짜 응답으로 바꿔 끼운다 (실제 API 를 호출하지 않는다).
+ * 사진·추출 기록 보관(DB·폴더)은 가짜로 바꾸고, 실제 보관은 {@link ReceiptSaveApiTest} 에서 확인한다.
  */
 @WebMvcTest(ReceiptExtractionController.class)
 @Import({ ReceiptExtractionService.class, ReceiptResponseParser.class, ReceiptExtractionConfig.class,
@@ -50,12 +57,18 @@ class ReceiptExtractionApiTest {
 	@Autowired
 	MockMvcTester mvc;
 
+	static final UUID EXTRACTION_ID = UUID.fromString("11111111-2222-3333-4444-555555555555");
+
 	@Autowired
 	FakeReceiptLlmClient llm;
+
+	@MockitoBean
+	ReceiptExtractionRecorder recorder;
 
 	@BeforeEach
 	void resetFake() {
 		llm.reset();
+		given(recorder.record(any(), any())).willReturn(EXTRACTION_ID);
 	}
 
 	@Test
@@ -64,6 +77,7 @@ class ReceiptExtractionApiTest {
 
 		assertThat(upload(TestImages.jpeg())).hasStatusOk().bodyJson().isStrictlyEqualTo("""
 				{
+				  "extractionId": "11111111-2222-3333-4444-555555555555",
 				  "merchant": "테스트 카페",
 				  "purchasedDate": "2026-12-20",
 				  "totalAmount": 9000,
@@ -134,6 +148,7 @@ class ReceiptExtractionApiTest {
 				{"error": "NOT_A_RECEIPT"}
 				""");
 		assertThat(llm.calls()).isEqualTo(1);
+		verify(recorder, never()).record(any(), any());
 	}
 
 	@Test
