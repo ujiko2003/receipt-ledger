@@ -9,3 +9,27 @@ spring:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+  servlet:
+    multipart:
+      # 앱의 검사(receipt.extraction.max-image-size)보다 약간 크게 둔다. 이 한도를 넘으면 컨테이너가 먼저 막는다 (역시 413).
+      max-file-size: 8MB
+      max-request-size: 8MB
+
+server:
+  tomcat:
+    # 한도를 넘은 업로드에 413 을 보낸 뒤 Tomcat 이 남은 요청 본문을 읽어 버릴 최대 크기 (기본 2MB).
+    # 이보다 작으면 응답 도중 연결이 끊겨 클라이언트가 413 본문을 받지 못한다. 이보다 큰 요청은 연결이 끊긴다.
+    max-swallow-size: 16MB
+
+receipt:
+  extraction:
+    max-image-size: 7680KB
+
+claude:
+  # API 키는 환경 변수(또는 .env)의 ANTHROPIC_API_KEY 로만 받는다. 여기에 값을 쓰지 않는다.
+  api-key: ${ANTHROPIC_API_KEY:}
+  model: ${CLAUDE_MODEL:claude-haiku-5-5}
+  # 호출 한 번의 시간 제한과, 일시적 오류(429·5xx·연결 실패·시간 초과)에 대한 SDK 재시도 횟수
+  timeout: 60s
+  max-retries: 2
+  max-tokens: 16000
